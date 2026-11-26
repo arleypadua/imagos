@@ -75,6 +75,27 @@ You can assign a specific runner to any individual GitHub issue by adding a labe
 
 **Automatic Fallback**: If an issue has a runner tag for a runner that is not installed or not registered (for example `runner:custom-tool` when only Claude is configured), imagos automatically falls back to the default runner set in your repository configuration.
 
+### Giving a Task Claude in Chrome
+
+Agents run without a browser by default. To let one task use Claude in Chrome (your real Chrome, with your sign-ins), add the `runner:claude:chrome` label to its issue; imagos then starts that task's Claude session with `--chrome` and tells the agent in its prompt. Every other task starts with `--no-chrome`, whatever your global `/chrome` setting is.
+
+To give every task Chrome instead, switch the default in `.autopilot/config.json` and opt single issues out with `runner:claude:no-chrome`:
+
+```json
+{
+  "chrome": {
+    "default": true,
+    "label": "runner:claude:chrome",
+    "disableLabel": "runner:claude:no-chrome",
+    "maxTabs": 5
+  }
+}
+```
+
+Agents with Chrome close the tabs they opened before finishing, except a tab they leave for you when they hand a task back (`needs-info` / `ready-for-human`). `maxTabs` is a hard limit enforced by a Claude Code hook: once an agent run has that many tabs open, new tabs are refused until it closes one.
+
+Both label names can be changed. Only the Claude runner supports Chrome; other runners ignore these settings. You need the Claude in Chrome extension installed and connected, and parallel tasks each work in their own tab group.
+
 ### Runner-Specific Settings
 
 You can customize runner options in `.autopilot/config.json`. For example, to set the model and reasoning effort (the amount of thinking time the model uses before acting) for Antigravity:

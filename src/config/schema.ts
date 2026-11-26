@@ -4,6 +4,7 @@ import path from 'node:path';
 import { execa } from 'execa';
 import type { AutoPilotConfig } from '../types/index.js';
 import { DEFAULT_FIVE_HOUR_THRESHOLD, DEFAULT_WEEKLY_THRESHOLD } from '../quota/types.js';
+import { DEFAULT_CHROME_LABEL, DEFAULT_CHROME_MAX_TABS, DEFAULT_NO_CHROME_LABEL } from '../runners/chrome.js';
 
 export const AgyRunnerConfigSchema = z.object({
   model: z.string().optional(),
@@ -80,6 +81,14 @@ export const AutoPilotConfigSchema = z.object({
   allowedProviders: z.array(z.string()).optional(),
   allowedRunners: z.array(z.string()).optional(),
   customRunnerCommand: z.string().optional(),
+  chrome: z
+    .object({
+      default: z.boolean().default(false),
+      label: z.string().default(DEFAULT_CHROME_LABEL),
+      disableLabel: z.string().default(DEFAULT_NO_CHROME_LABEL),
+      maxTabs: z.number().int().min(1).default(DEFAULT_CHROME_MAX_TABS),
+    })
+    .default({}),
   autoMerge: z.boolean().default(true),
   mergeMethod: z.enum(['squash', 'merge', 'rebase']).default('squash'),
   cleanupWorktreeOnClose: z.boolean().default(true),

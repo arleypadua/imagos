@@ -29,6 +29,7 @@ import { formatIssueRef, issueRepoFlag } from "../runners/prompt.js";
 import { TelegramRemoteProvider } from "../remote/telegram.js";
 import { RemoteControlManager } from "../remote/manager.js";
 import { escapeMarkdown } from "../remote/formatters.js";
+import { chromeLabelChanges, resolveChrome } from "../runners/chrome.js";
 import type {
   RemoteActionController,
   StatusSummary,
@@ -327,6 +328,10 @@ export class Orchestrator implements RemoteActionController {
     if (this.config.labels) {
       try {
         await this.gh.ensureLabelsExist(this.config.labels);
+        // Chrome labels too, so repositories set up before Chrome support get them on their next start
+        if (this.config.chrome) {
+          await this.gh.ensureLabelsExist([this.config.chrome.label, this.config.chrome.disableLabel]);
+        }
       } catch {
         // Best effort: repository permissions might be restricted
       }
@@ -794,6 +799,8 @@ export class Orchestrator implements RemoteActionController {
           autoMerge: this.config.autoMerge,
           mergeMethod: this.config.mergeMethod,
           issueRepository: getExternalIssueRepository(this.config),
+          chrome: resolveChrome(issue, this.config.chrome),
+          chromeMaxTabs: this.config.chrome?.maxTabs,
         },
         {
           cwd: worktreePath,
@@ -2334,6 +2341,56 @@ ${autoMergeStep}
     }
     this.prLookupCache.set(issueNumber, { at: Date.now(), pr });
     return { issueUrl, prUrl: pr?.url, prNumber: pr?.number, prState: pr?.state };
+  }
+
+  /** Whether the issue's next agent run gets Claude in Chrome; `undefined` when the issue is not known. */
+  public getChromeState(issueNumber: number): boolean | undefined {
+    const node = this.dag.getNode(issueNumber);
+    return node ? resolveChrome(node.issue, this.config.chrome) : undefined;
+  }
+
+  /**
+   * Allows or disallows Claude in Chrome on one issue by editing its labels. Takes effect on the issue's next
+   * agent run, which includes resuming after a question is answered; a session already running keeps its setting.
+   */
+  public async setChrome(
+    issueNumber: number,
+    enabled: boolean,
+  ): Promise<{ success: boolean; message: string }> {
+    const changes = chromeLabelChanges(enabled, this.config.chrome);
+    const node = this.dag.getNode(issueNumber);
+    // Only remove labels the issue has: gh refuses to remove a label the repository lacks
+    const remove = node
+      ? changes.remove.filter((l) =>
+          node.issue.labels?.some((x) => x.name.toLowerCase() === l.toLowerCase()),
+        )
+      : changes.remove;
+    try {
+      await this.gh.editIssueLabels(issueNumber, { add: changes.add, remove });
+    } catch (err: any) {
+      return {
+        success: false,
+        message: `Could not change Chrome on #${issueNumber}: ${err?.message || err}`,
+      };
+    }
+    if (node) {
+      const kept = (node.issue.labels ?? []).filter(
+        (l) => !changes.remove.some((r) => r.toLowerCase() === l.name.toLowerCase()),
+      );
+      node.issue.labels = [
+        ...kept,
+        ...changes.add
+          .filter((a) => !kept.some((l) => l.name.toLowerCase() === a.toLowerCase()))
+          .map((name) => ({ name })),
+      ];
+    }
+    const running = this.getIssueState(issueNumber) === "running";
+    const when = running ? "from its next run (the running session keeps its setting)" : "on its next run";
+    this.dashboard.log(`Chrome ${enabled ? "allowed" : "disallowed"} on #${issueNumber}`);
+    return {
+      success: true,
+      message: `Chrome ${enabled ? "allowed" : "disallowed"} on #${issueNumber} ${when}.`,
+    };
   }
 
   /** Where an issue stands, for choosing which controls to offer next to it. */

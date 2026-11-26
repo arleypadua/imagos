@@ -24,6 +24,11 @@ export const AVAILABLE_COMMANDS: CommandDefinition[] = [
     aliases: ['enqueue', '/run', 'run', '/dispatch', 'dispatch', '/force-run'],
   },
   {
+    name: '/chrome',
+    description: 'Allow or disallow Claude in Chrome on an issue (/chrome <num> [on|off])',
+    aliases: ['chrome'],
+  },
+  {
     name: '/logs',
     description: 'View chronological system and daemon activity logs',
     aliases: ['logs', '/activity', 'activity', '/log', 'log'],

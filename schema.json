@@ -81,6 +81,34 @@
       },
       "additionalProperties": true
     },
+    "chrome": {
+      "type": "object",
+      "description": "When agents get Claude in Chrome (the developer's real Chrome, with their sign-ins). Only runners that support it (Claude) act on it; others ignore it.",
+      "properties": {
+        "default": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether every task gets Chrome unless its issue carries 'disableLabel'. Off by default: only issues labelled with 'label' get Chrome."
+        },
+        "label": {
+          "type": "string",
+          "default": "runner:claude:chrome",
+          "description": "Issue label that turns Chrome on for that task"
+        },
+        "disableLabel": {
+          "type": "string",
+          "default": "runner:claude:no-chrome",
+          "description": "Issue label that turns Chrome off for that task (wins over 'label' and 'default')"
+        },
+        "maxTabs": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 5,
+          "description": "Most Chrome tabs one agent run may keep open. A hook refuses new tabs past it until the agent closes one."
+        }
+      },
+      "additionalProperties": false
+    },
     "autoMerge": {
       "type": "boolean",
       "default": true,

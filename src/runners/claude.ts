@@ -9,6 +9,29 @@ import { SPAWN_DETACHED, reapAgentProcesses, signalProcessGroup, trackProcessGro
 import { QuotaMonitor } from '../quota/monitor.js';
 import { AgentEventBus } from '../events/bus.js';
 import { parseClaudeTranscriptEntry } from '../events/claude_transcript.js';
+import { CHROME_TAB_LIMIT_HOOK_SOURCE, DEFAULT_CHROME_MAX_TABS, buildChromeTabLimitSettings } from './chrome.js';
+
+/**
+ * Prepares the tab-limit hook for one Chrome run: a temp directory holding the hook script and its open-tab
+ * counter, the `--settings` JSON that installs it, the env it reads, and a cleanup for when the run ends.
+ */
+function prepareChromeTabLimit(maxTabs: number): {
+  settings: string;
+  env: Record<string, string>;
+  cleanup: () => void;
+} {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'imagos-chrome-'));
+  const hookPath = path.join(dir, 'tab-limit.cjs');
+  fs.writeFileSync(hookPath, CHROME_TAB_LIMIT_HOOK_SOURCE, 'utf8');
+  return {
+    settings: buildChromeTabLimitSettings(process.execPath, hookPath),
+    env: {
+      IMAGOS_CHROME_TAB_FILE: path.join(dir, 'open-tabs'),
+      IMAGOS_CHROME_MAX_TABS: String(maxTabs),
+    },
+    cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
+  };
+}
 
 export function findLatestClaudeSessionId(worktreePath: string): string | undefined {
   try {
@@ -33,6 +56,25 @@ export function findLatestClaudeSessionId(worktreePath: string): string | undefi
     }
   } catch {}
   return undefined;
+}
+
+/**
+ * The `claude` CLI arguments for one run: print mode with the prompt, Claude in Chrome on or off as the task
+ * asks (always explicit, so the user's global Chrome setting never decides), the tab-limit hook settings
+ * when Chrome is on, and `--resume` when continuing.
+ */
+export function buildClaudeArgs(
+  prompt: string,
+  options: { chrome?: boolean; chromeSettings?: string; resumeSessionId?: string } = {}
+): string[] {
+  const args = ['-p', prompt, '--dangerously-skip-permissions', options.chrome ? '--chrome' : '--no-chrome'];
+  if (options.chrome && options.chromeSettings) {
+    args.push('--settings', options.chromeSettings);
+  }
+  if (options.resumeSessionId) {
+    args.unshift('--resume', options.resumeSessionId);
+  }
+  return args;
 }
 
 interface ActiveProcessInfo {
@@ -62,6 +104,7 @@ export class ClaudeRunner implements AgentRunner {
     return buildRunnerPrompt(context, {
       taskPrefix: (ref) => `/implement ${ref}`,
       codeReviewHint: 'e.g. `/code-review`',
+      supportsChrome: true,
     });
   }
 
@@ -142,21 +185,25 @@ export class ClaudeRunner implements AgentRunner {
 
   public async run(context: TaskContext, options: RunnerOptions): Promise<RunnerResult> {
     const prompt = this.buildPrompt(context);
-    const args = [
-      '-p',
-      prompt,
-      '--dangerously-skip-permissions',
-    ];
-
-    if (context.isContinuation) {
-      const previousSessionId = findLatestClaudeSessionId(options.cwd);
-      if (previousSessionId) {
-        args.unshift('--resume', previousSessionId);
-      }
-    }
+    const tabLimit = context.chrome
+      ? prepareChromeTabLimit(context.chromeMaxTabs ?? DEFAULT_CHROME_MAX_TABS)
+      : undefined;
+    const args = buildClaudeArgs(prompt, {
+      chrome: context.chrome,
+      chromeSettings: tabLimit?.settings,
+      resumeSessionId: context.isContinuation ? findLatestClaudeSessionId(options.cwd) : undefined,
+    });
 
     let fullOutput = '';
     const issueNumber = options.issueNumber;
+
+    if (context.chrome) {
+      this.eventBus.emitAgentEvent({
+        issueNumber,
+        type: 'info',
+        summary: `Claude in Chrome is on for this task (at most ${context.chromeMaxTabs ?? DEFAULT_CHROME_MAX_TABS} open tabs)`,
+      });
+    }
     let pid: number | undefined;
 
     try {
@@ -166,6 +213,7 @@ export class ClaudeRunner implements AgentRunner {
         detached: SPAWN_DETACHED,
         env: {
           ...process.env,
+          ...tabLimit?.env,
           CI: 'true',
         },
       });
@@ -341,6 +389,7 @@ export class ClaudeRunner implements AgentRunner {
         this.quotaMonitor.unregisterPid(pid);
       }
       await reapAgentProcesses(pid, options.cwd);
+      tabLimit?.cleanup();
     }
   }
 

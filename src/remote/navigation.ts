@@ -48,14 +48,14 @@ export function parseNavCallbackData(payload: string): NavTarget | null {
   return null;
 }
 
-export type IssueActionKind = 'steer' | 'enqueue' | 'now' | 'pause' | 'resume';
+export type IssueActionKind = 'steer' | 'enqueue' | 'now' | 'pause' | 'resume' | 'chrome' | 'nochrome';
 export type DaemonActionKind = 'dpause' | 'dresume' | 'qresume' | 'clean';
 
 export type ActionTarget =
   | { action: IssueActionKind; issueNumber: number }
   | { action: DaemonActionKind };
 
-const ISSUE_ACTIONS: IssueActionKind[] = ['steer', 'enqueue', 'now', 'pause', 'resume'];
+const ISSUE_ACTIONS: IssueActionKind[] = ['steer', 'enqueue', 'now', 'pause', 'resume', 'chrome', 'nochrome'];
 const DAEMON_ACTIONS: DaemonActionKind[] = ['dpause', 'dresume', 'qresume', 'clean'];
 
 export function buildActionCallbackData(target: ActionTarget): string {
@@ -240,6 +240,13 @@ export function buildIssueControlRows(
   }
 
   return [viewRow, actRow].filter((r) => r.length > 0);
+}
+
+/** The button that flips Claude in Chrome on an issue: allow it when off, disallow it when on. */
+export function buildChromeToggleButton(issueNumber: number, enabled: boolean): InteractiveAction {
+  return enabled
+    ? actionButton('🚫 Disallow Chrome', { action: 'nochrome', issueNumber })
+    : actionButton('🌐 Allow Chrome', { action: 'chrome', issueNumber });
 }
 
 /** −5/+5 buttons for each limit, kept within 5%–100%. */

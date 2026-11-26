@@ -198,6 +198,10 @@ export interface RemoteActionController {
   }): Promise<{ success: boolean; message: string; limits: QuotaLimitsSummary }>;
   getIssueLinks?(issueNumber: number): Promise<IssueLinks>;
   getIssueState?(issueNumber: number): IssueRunState;
+  /** Whether the issue's next agent run gets Claude in Chrome; `undefined` when unknown. */
+  getChromeState?(issueNumber: number): boolean | undefined;
+  /** Allows or disallows Claude in Chrome on one issue. */
+  setChrome?(issueNumber: number, enabled: boolean): Promise<{ success: boolean; message: string }>;
   replyToNeedsInfo(issueNumber: number, answer: string): Promise<void>;
   resumeQuota(runner?: string): void;
   pauseTask(issueNumber: number): Promise<{ success: boolean; message: string } | void>;

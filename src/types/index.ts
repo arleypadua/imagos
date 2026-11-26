@@ -104,6 +104,10 @@ export interface TaskContext {
   mergeMethod?: 'squash' | 'merge' | 'rebase';
   /** Set when the issue lives in a different repository than the code, in `owner/repo` format. */
   issueRepository?: string;
+  /** Whether the agent gets Claude in Chrome for this task. Honoured by runners that support it (Claude). */
+  chrome?: boolean;
+  /** Most Chrome tabs the agent may keep open in one run, when `chrome` is set. */
+  chromeMaxTabs?: number;
 }
 
 export interface RunnerResult {
@@ -130,6 +134,18 @@ export interface RunnerConfig {
 }
 
 export type RunnerConfigs = RunnerConfig;
+
+/** When agents get Claude in Chrome. Only runners that support it (Claude) act on it. */
+export interface ChromeConfig {
+  /** Whether every task gets Chrome unless its issue carries `disableLabel`. Off by default. */
+  default: boolean;
+  /** Issue label that turns Chrome on for that task. */
+  label: string;
+  /** Issue label that turns Chrome off for that task, for when `default` is on. */
+  disableLabel: string;
+  /** Most Chrome tabs one agent run may keep open; further new tabs are refused until it closes one. */
+  maxTabs: number;
+}
 
 export interface TelegramNotificationsConfig {
   needsInfo: boolean;
@@ -290,6 +306,7 @@ export interface AutoPilotConfig {
   allowedProviders?: string[];
   allowedRunners?: string[];
   customRunnerCommand?: string;
+  chrome: ChromeConfig;
   autoMerge: boolean;
   mergeMethod: 'squash' | 'merge' | 'rebase';
   cleanupWorktreeOnClose: boolean;

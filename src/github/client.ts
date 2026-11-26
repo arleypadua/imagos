@@ -525,6 +525,8 @@ export class GitHubClient {
         'human-tasks': 'B60205',
         'needs-triage': 'FBCA04',
         'wontfix': 'FFFFFF',
+        'runner:claude:chrome': '1D76DB',
+        'runner:claude:no-chrome': 'C5DEF5',
       };
       const descriptions: Record<string, string> = {
         'ready-for-agent': 'Queued for autonomous agent execution',
@@ -534,6 +536,8 @@ export class GitHubClient {
         'human-tasks': 'Manual task assigned to human developer',
         'needs-triage': 'Pending triage / specification',
         'wontfix': 'Will not be implemented',
+        'runner:claude:chrome': 'Agent runs on Claude with Claude in Chrome',
+        'runner:claude:no-chrome': 'Agent runs on Claude without Chrome',
       };
       const color = colors[labelName] || 'EDEDED';
       const description = descriptions[labelName];

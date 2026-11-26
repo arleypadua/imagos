@@ -61,9 +61,9 @@ export class RunnerFacade {
     const defaultName = fallback || this.defaultRunner;
 
     if (issue.labels && issue.labels.length > 0) {
-      // Look for runner:<name> or agent:<name> label
+      // Look for runner:<name> or agent:<name> label, optionally with a capability (runner:claude:chrome)
       for (const label of issue.labels) {
-        const match = label.name.match(/^(?:runner|agent):([a-zA-Z0-9_-]+)$/i);
+        const match = label.name.match(/^(?:runner|agent):([a-zA-Z0-9_-]+)(?::[a-zA-Z0-9_-]+)?$/i);
         if (match && match[1]) {
           const requested = match[1].toLowerCase();
           if (this.isProviderAllowed(requested)) {

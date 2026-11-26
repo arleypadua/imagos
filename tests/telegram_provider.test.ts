@@ -382,6 +382,7 @@ describe('TelegramRemoteProvider', () => {
         { command: 'enqueue', description: 'Queue an issue first: /enqueue <issue> [--now] [--runner <name>] [--force]' },
         { command: 'run', description: 'Alias of /enqueue — same options' },
         { command: 'specs', description: 'List and switch scoped parent specs' },
+        { command: 'chrome', description: 'Allow or disallow Claude in Chrome on an issue: /chrome <issue> [on|off]' },
         { command: 'pause', description: 'Pause all workers or a specific issue' },
         { command: 'resume', description: 'Clear rate-limit pause and resume workers' },
         { command: 'clean', description: 'Clean inactive worktrees and temp branches' },

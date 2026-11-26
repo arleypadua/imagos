@@ -463,6 +463,33 @@ export const App: React.FC<AppProps> = ({ orchestrator, onExit }) => {
       return;
     }
 
+    if (cmd.startsWith('/chrome') || cmd.startsWith('chrome')) {
+      const parts = rawCmd.trim().split(/\s+/);
+      const issueNum = parseInt((parts[1] ?? '').replace(/^#/, ''), 10);
+      const mode = (parts[2] ?? '').toLowerCase();
+      if (isNaN(issueNum) || (mode && !['on', 'off', 'allow', 'disallow'].includes(mode))) {
+        setCommandResult({
+          type: 'error',
+          title: '⚠️ Usage',
+          lines: [
+            '/chrome <num> [on|off]',
+            'Allows or disallows Claude in Chrome on that issue; without on/off it flips the setting.',
+          ],
+        });
+        return;
+      }
+      const enabled = mode
+        ? mode === 'on' || mode === 'allow'
+        : !(orchestrator.getChromeState(issueNum) ?? false);
+      const res = await orchestrator.setChrome(issueNum, enabled);
+      setCommandResult({
+        type: res.success ? 'success' : 'error',
+        title: res.success ? (enabled ? '🌐 Chrome Allowed' : '🚫 Chrome Disallowed') : '❌ Chrome Change Failed',
+        lines: [res.message],
+      });
+      return;
+    }
+
     if (
       cmd.startsWith('/enqueue') ||
       cmd.startsWith('enqueue') ||

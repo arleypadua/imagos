@@ -80,6 +80,7 @@ import {
   buildMainMenuRows,
   buildIssuePickerRows,
   buildIssueControlRows,
+  buildChromeToggleButton,
   buildLimitAdjustRows,
   navButton,
   actionButton,
@@ -293,6 +294,9 @@ export class RemoteControlManager {
       });
       this.provider.onCommand('run', async (args, userId, context) => {
         await this.handleEnqueueCommand(args, userId, context);
+      });
+      this.provider.onCommand('chrome', async (args, userId, context) => {
+        await this.handleChromeCommand(args, userId, context);
       });
       this.provider.onCommand('pause', async (args, userId, context) => {
         await this.handlePauseCommand(args, userId, context);
@@ -830,15 +834,62 @@ export class RemoteControlManager {
     const links = await this.getLinks(issueNumber, known);
     return [
       ...buildIssueControlRows(issueNumber, this.getIssueState(issueNumber), current),
+      this.chromeRow(issueNumber),
       buildLinkRow(issueNumber, links),
     ].filter((r) => r.length > 0);
+  }
+
+  /** The Chrome allow/disallow button for an issue, or an empty row when its Chrome state is not known. */
+  private chromeRow(issueNumber: number): InteractiveAction[] {
+    if (!this.actionController?.setChrome || !this.actionController.getChromeState) return [];
+    let enabled: boolean | undefined;
+    try {
+      enabled = this.actionController.getChromeState(issueNumber);
+    } catch {
+      return [];
+    }
+    return enabled === undefined ? [] : [buildChromeToggleButton(issueNumber, enabled)];
   }
 
   private needsInfoFollowUpRows(issueNumber: number, links: IssueLinks): InteractiveAction[][] {
     return [
       buildLinkRow(issueNumber, links),
       [navButton('🔍 Inspect', { view: 'inspect', issueNumber }), navButton('📜 Logs', { view: 'logs', issueNumber })],
+      this.chromeRow(issueNumber),
     ].filter((r) => r.length > 0);
+  }
+
+  /** Allows or disallows Chrome on an issue and shows the issue with the outcome. */
+  private async applyChrome(issueNumber: number, enabled: boolean, context?: ActionContext): Promise<void> {
+    if (!this.actionController?.setChrome) {
+      await this.provider.sendMessage('⚠️ Changing Chrome is not supported by this daemon.', { chatId: this.chatOf(context) });
+      return;
+    }
+    const res = await this.actionController.setChrome(issueNumber, enabled);
+    const notice = `${res.success ? (enabled ? '🌐' : '🚫') : '❌'} ${escapeMarkdown(res.message)}`;
+    const view = await this.renderInspect(issueNumber, notice);
+    await this.present(
+      view ?? { text: notice, actions: await this.issueRows(issueNumber, 'other') },
+      context,
+      'navigate'
+    );
+  }
+
+  /** `/chrome <issue> [on|off]`: allows or disallows Chrome on an issue; without on/off it flips the setting. */
+  public async handleChromeCommand(args: string[], _userId: number, context?: ActionContext): Promise<void> {
+    const issueNumber = parseInt((args[0] ?? '').replace(/^#/, ''), 10);
+    const mode = (args[1] ?? '').toLowerCase();
+    if (isNaN(issueNumber) || (mode && !['on', 'off', 'allow', 'disallow'].includes(mode))) {
+      await this.provider.sendMessage(
+        '*Usage*: `/chrome <issue> [on|off]`. Allows or disallows Claude in Chrome on that issue; without on/off it flips the setting.',
+        { chatId: this.chatOf(context), parseMode: 'Markdown' }
+      );
+      return;
+    }
+    const enabled = mode
+      ? mode === 'on' || mode === 'allow'
+      : !(this.actionController?.getChromeState?.(issueNumber) ?? false);
+    await this.applyChrome(issueNumber, enabled, context);
   }
 
   private async answeredNeedsInfoRows(payload: NeedsInfoNotificationPayload): Promise<InteractiveAction[][]> {
@@ -1579,6 +1630,10 @@ export class RemoteControlManager {
           await this.present(view ?? (await this.taskActionView(target.action, target.issueNumber)), context, 'navigate');
           return true;
         }
+        case 'chrome':
+        case 'nochrome':
+          await this.applyChrome(target.issueNumber, target.action === 'chrome', context);
+          return true;
         case 'enqueue':
         case 'now': {
           if (!this.actionController?.enqueueTask) return false;

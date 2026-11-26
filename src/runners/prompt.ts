@@ -3,6 +3,24 @@ import type { TaskContext } from "../types/index.js";
 export interface PromptBuilderOptions {
   taskPrefix?: (issueRef: string) => string;
   codeReviewHint?: string;
+  /** The runner starts the agent with Claude in Chrome when `context.chrome` is set, so the prompt says so. */
+  supportsChrome?: boolean;
+}
+
+/**
+ * Tells the agent it has Claude in Chrome for this task and how to use the developer's real browser safely.
+ */
+export function buildChromeSection(maxTabs?: number): string {
+  const tabLimit = maxTabs
+    ? `\n- You may keep at most ${maxTabs} tabs open; a new tab past that is refused. Reuse a tab with \`navigate\` instead of opening another, and close tabs you are done with.`
+    : "";
+  return `
+### Browser (Claude in Chrome)
+This task has Claude in Chrome: the \`mcp__claude-in-chrome__*\` tools drive the developer's real Chrome, with their sign-ins. Use it where the task needs a browser (checking a page, a dashboard, a signed-in console).
+- Work only in tabs you create yourself; never read, change or close tabs you did not open.${tabLimit}
+- Before you finish, close every tab you opened (\`tabs_close_mcp\`). The one exception: when you hand the task to the developer (\`needs-info\` or \`ready-for-human\`) and a page is part of what they must look at or act on, leave that tab open and name it in your issue comment.
+- Do not buy anything, send messages, or change account or security settings unless the task explicitly asks for it.
+`;
 }
 
 /**
@@ -121,13 +139,18 @@ Resume work on this task after a session pause. Continue from your previous stat
     ? `\n### Repository Instructions\n${extraPrompt.trim()}\n`
     : "";
 
+  const chromeSection =
+    options?.supportsChrome && context.chrome
+      ? buildChromeSection(context.chromeMaxTabs)
+      : "";
+
   const guidelines = buildGuidelines(context, options?.codeReviewHint);
 
   return `${prefix}
 
 ### Task Description
 ${issue.body || "No description provided."}
-${commentsSection}${extraSection}
+${commentsSection}${extraSection}${chromeSection}
 ${guidelines}
 `;
 }
